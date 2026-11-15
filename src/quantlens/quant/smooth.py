@@ -64,18 +64,33 @@ class SmoothW8A8Linear(nn.Module):
     In int8 the activation range is reduced (good) and the weight range is adjusted.
     """
 
-    def __init__(self, linear: nn.Linear, scale: torch.Tensor) -> None:
+    def __init__(
+        self,
+        linear: nn.Linear,
+        scale: torch.Tensor,
+        quantize_weights: bool = True,
+        quantize_acts: bool = True,
+    ) -> None:
         """
         Args:
             linear: original fp32 nn.Linear (not modified).
             scale:  [in_features] smoothing scale s.
+            quantize_weights: whether to quantize smoothed weights to int8 (default True).
+            quantize_acts: whether to dynamically quantize activations to int8 (default True).
         """
         super().__init__()
+        self.quantize_weights = quantize_weights
+        self.quantize_acts = quantize_acts
+
         # Absorb scale into weights: w_smooth = w * s (broadcast over out dim)
         w_smooth = linear.weight.data * scale.unsqueeze(0)
-        weight_q, weight_scale = quantize_per_channel(w_smooth)
-        self.register_buffer("weight_q", weight_q)
-        self.register_buffer("weight_scale", weight_scale)
+        if quantize_weights:
+            weight_q, weight_scale = quantize_per_channel(w_smooth)
+            self.register_buffer("weight_q", weight_q)
+            self.register_buffer("weight_scale", weight_scale)
+        else:
+            self.register_buffer("weight_fp32", w_smooth.clone().to(torch.float32))
+
         self.register_buffer("smooth_scale", scale.to(torch.float32))
 
         if linear.bias is not None:
@@ -88,37 +103,67 @@ class SmoothW8A8Linear(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Activations have already been divided by smooth_scale (via Rescale module).
-        x_q, x_scale = quantize_per_tensor(x)
-        x_dq = dequantize(x_q, x_scale)
-        w_dq = dequantize(self.weight_q, self.weight_scale)
+        if self.quantize_acts:
+            x_q, x_scale = quantize_per_tensor(x)
+            x_dq = dequantize(x_q, x_scale)
+        else:
+            x_dq = x
+
+        if self.quantize_weights:
+            w_dq = dequantize(self.weight_q, self.weight_scale)
+        else:
+            w_dq = self.weight_fp32
+
         return F.linear(x_dq, w_dq, self.bias)
 
 
 # ── Block-level smooth quantization ──────────────────────────────────────────
 
 class SmoothedBlock(nn.Module):
-    """A GPT-2 transformer Block with SmoothQuant applied to all four linears."""
+    """A GPT-2 transformer Block with SmoothQuant applied to selected linears."""
 
-    def __init__(self, block, act_stats: dict[str, torch.Tensor], alpha: float = 0.5):
+    def __init__(
+        self,
+        block,
+        act_stats: dict[str, torch.Tensor],
+        alpha: float = 0.5,
+        smooth_layers: tuple[str, ...] = ("c_attn", "c_proj_attn", "c_fc", "c_proj_mlp"),
+        quantize_weights: bool = True,
+        quantize_acts: bool = True,
+    ):
         """
         Args:
             block: a Block from quantlens.model (deepcopy expected).
             act_stats: dict mapping layer name → per-channel activation max tensor.
                        Keys: 'c_attn', 'c_proj_attn', 'c_fc', 'c_proj_mlp'.
             alpha: smoothing exponent (0 = weight-only, 1 = act-only).
+            smooth_layers: tuple of layer names to smooth.
+            quantize_weights: whether to quantize smoothed weights to int8.
+            quantize_acts: whether to quantize activations dynamically.
         """
         super().__init__()
         self.ln_1 = block.ln_1
         self.ln_2 = block.ln_2
 
-        def _make(linear, act_max):
-            s = compute_smooth_scale(act_max, linear.weight.data, alpha)
-            return nn.Sequential(Rescale(s), SmoothW8A8Linear(linear, s))
+        def _make(name: str, linear: nn.Linear, act_max: torch.Tensor):
+            if name in smooth_layers:
+                s = compute_smooth_scale(act_max, linear.weight.data, alpha)
+            else:
+                s = torch.ones(linear.in_features, device=linear.weight.device, dtype=torch.float32)
+            return nn.Sequential(
+                Rescale(s),
+                SmoothW8A8Linear(
+                    linear,
+                    s,
+                    quantize_weights=quantize_weights,
+                    quantize_acts=quantize_acts,
+                ),
+            )
 
-        self.attn_proj = _make(block.attn.c_attn, act_stats["c_attn"])
-        self.attn_out = _make(block.attn.c_proj, act_stats["c_proj_attn"])
-        self.mlp_fc = _make(block.mlp.c_fc, act_stats["c_fc"])
-        self.mlp_out = _make(block.mlp.c_proj, act_stats["c_proj_mlp"])
+        self.attn_proj = _make("c_attn", block.attn.c_attn, act_stats["c_attn"])
+        self.attn_out = _make("c_proj_attn", block.attn.c_proj, act_stats["c_proj_attn"])
+        self.mlp_fc = _make("c_fc", block.mlp.c_fc, act_stats["c_fc"])
+        self.mlp_out = _make("c_proj_mlp", block.mlp.c_proj, act_stats["c_proj_mlp"])
 
         # Keep non-quantized parts
         self._n_head = block.attn.n_head
@@ -160,20 +205,41 @@ class SmoothedBlock(nn.Module):
 
 def quantize_model_smooth(
     model: GPT2,
-    all_act_stats: list[dict[str, torch.Tensor]],
+    stats: list[dict[str, torch.Tensor]] | None = None,
     alpha: float = 0.5,
+    smooth_layers: tuple[str, ...] = ("c_attn", "c_proj_attn", "c_fc", "c_proj_mlp"),
+    quantize_weights: bool = True,
+    quantize_acts: bool = True,
+    all_act_stats: list[dict[str, torch.Tensor]] | None = None,
 ) -> GPT2:
-    """Return a deep copy of model with SmoothQuant applied to every transformer block.
+    """Return a deep copy of model with SmoothQuant applied to transformer blocks.
 
     Args:
         model: fp32 GPT2 (not modified).
-        all_act_stats: list of length n_layer; each entry is the act_stats dict
-                       for that block (see SmoothedBlock).
-        alpha: smoothing exponent.
+        stats: list of length n_layer; each entry is the act_stats dict for that block.
+        alpha: smoothing exponent (default 0.5).
+        smooth_layers: tuple of layer names to smooth. Layers not in smooth_layers
+                       get a scale of all ones (no smoothing).
+        quantize_weights: whether to quantize smoothed weights to int8 (default True).
+        quantize_acts: whether to quantize activations dynamically (default True).
+        all_act_stats: alias for stats for backward compatibility.
     """
+    effective_stats = stats if stats is not None else all_act_stats
+    if effective_stats is None:
+        raise ValueError("Must provide activation statistics (stats or all_act_stats)")
+
     quantized = copy.deepcopy(model)
     new_h = nn.ModuleList()
     for i, block in enumerate(quantized.h):
-        new_h.append(SmoothedBlock(block, all_act_stats[i], alpha=alpha))
+        new_h.append(
+            SmoothedBlock(
+                block,
+                effective_stats[i],
+                alpha=alpha,
+                smooth_layers=smooth_layers,
+                quantize_weights=quantize_weights,
+                quantize_acts=quantize_acts,
+            )
+        )
     quantized.h = new_h
     return quantized

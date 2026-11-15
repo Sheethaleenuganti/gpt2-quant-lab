@@ -119,6 +119,20 @@ def test_smooth_model_with_real_stats():
     assert logits.isfinite().all()
 
 
+def test_smooth_model_unquantized_matches_original_logits():
+    """With quantize_weights=False and quantize_acts=False, logits equal original (atol 1e-4)."""
+    model = tiny_model()
+    stats = _make_dummy_stats(model)
+    qm = quantize_model_smooth(
+        model, stats, alpha=0.5, quantize_weights=False, quantize_acts=False
+    )
+    ids = torch.randint(0, 100, (1, 16))
+    with torch.no_grad():
+        orig_logits = model(ids)
+        smooth_logits = qm(ids)
+    torch.testing.assert_close(smooth_logits, orig_logits, atol=1e-4, rtol=1e-4)
+
+
 # ── bench_model ───────────────────────────────────────────────────────────────
 
 def test_bench_model_structure():
