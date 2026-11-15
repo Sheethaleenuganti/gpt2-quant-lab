@@ -4,53 +4,53 @@
     {
       "context_len": 128,
       "use_cache": true,
-      "tokens_per_sec": 17.56,
-      "median_sec": 0.9113,
-      "n_runs": 2,
-      "n_new_tokens": 16
+      "tokens_per_sec": 14.68,
+      "median_sec": 2.1799,
+      "n_runs": 3,
+      "n_new_tokens": 32
     },
     {
       "context_len": 128,
       "use_cache": false,
-      "tokens_per_sec": 4.77,
-      "median_sec": 3.356,
-      "n_runs": 2,
-      "n_new_tokens": 16
+      "tokens_per_sec": 4.33,
+      "median_sec": 7.3986,
+      "n_runs": 3,
+      "n_new_tokens": 32
     },
     {
       "context_len": 512,
       "use_cache": true,
-      "tokens_per_sec": 10.23,
-      "median_sec": 1.5633,
-      "n_runs": 2,
-      "n_new_tokens": 16
+      "tokens_per_sec": 11.75,
+      "median_sec": 2.723,
+      "n_runs": 3,
+      "n_new_tokens": 32
     },
     {
       "context_len": 512,
       "use_cache": false,
-      "tokens_per_sec": 0.87,
-      "median_sec": 18.4512,
-      "n_runs": 2,
-      "n_new_tokens": 16
+      "tokens_per_sec": 1.07,
+      "median_sec": 30.0257,
+      "n_runs": 3,
+      "n_new_tokens": 32
     },
     {
       "context_len": 1024,
       "use_cache": true,
-      "tokens_per_sec": 4.56,
-      "median_sec": 3.5057,
-      "n_runs": 2,
-      "n_new_tokens": 16
+      "tokens_per_sec": 6.84,
+      "median_sec": 4.6766,
+      "n_runs": 3,
+      "n_new_tokens": 32
     },
     {
       "context_len": 1024,
       "use_cache": false,
-      "tokens_per_sec": 0.45,
-      "median_sec": 35.5274,
-      "n_runs": 2,
-      "n_new_tokens": 16
+      "tokens_per_sec": 0.48,
+      "median_sec": 66.2599,
+      "n_runs": 3,
+      "n_new_tokens": 32
     }
   ],
   "torch_version": "2.14.1+cpu",
   "python": "3.13.5",
-  "date_utc": "2026-10-20T13:35:40+00:00"
+  "date_utc": "2026-11-15T13:23:37+00:00"
 }

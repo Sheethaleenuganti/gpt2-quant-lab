@@ -7,15 +7,15 @@ import torch
 import torch.nn.functional as F
 
 
-def load_wikitext2_tokens() -> torch.Tensor:
+def load_wikitext2_tokens(split: str = "test") -> torch.Tensor:
     """Tokenize the WikiText-2 raw test split into one [1, N] tensor of GPT-2 token ids."""
     from datasets import load_dataset
     from transformers import GPT2TokenizerFast  # tokenizer only, no model class
 
     try:
-        test = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+        test = load_dataset("wikitext", "wikitext-2-raw-v1", split=split)
     except Exception:
-        test = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
+        test = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split=split)
     tokenizer = GPT2TokenizerFast.from_pretrained("gpt2")
     text = "\n\n".join(test["text"])
     return tokenizer(text, return_tensors="pt").input_ids
