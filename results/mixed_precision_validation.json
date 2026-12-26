@@ -1,0 +1,68 @@
+{
+  "validation_perplexity": {
+    "fp32": 21.78894081588459,
+    "V3": 30.61926065687815,
+    "B": 27.856367574061544,
+    "F": 22.606708858089238,
+    "G": 22.240334239821067
+  },
+  "weight_bytes": {
+    "fp32": 497759232,
+    "V3": 243287040,
+    "B": 243545088,
+    "F": 285699072,
+    "G": 285914112
+  },
+  "variants": [
+    {
+      "variant": "fp32",
+      "description": "Baseline (FP32)",
+      "perplexity": 21.78894081588459,
+      "delta_ppl": 0.0,
+      "weight_bytes": 497759232,
+      "memory_mb": 497.76,
+      "memory_reduction_pct": 0.0
+    },
+    {
+      "variant": "V3",
+      "description": "Naive W8A8",
+      "perplexity": 30.61926065687815,
+      "delta_ppl": 8.83031984099356,
+      "weight_bytes": 243287040,
+      "memory_mb": 243.29,
+      "memory_reduction_pct": 51.12
+    },
+    {
+      "variant": "B",
+      "description": "Variant B (c_attn & c_fc smoothed, alpha 0.5)",
+      "perplexity": 27.856367574061544,
+      "delta_ppl": 6.067426758176953,
+      "weight_bytes": 243545088,
+      "memory_mb": 243.55,
+      "memory_reduction_pct": 51.07
+    },
+    {
+      "variant": "F",
+      "description": "Mixed W8A8 (blocks 2 & 11 in FP32)",
+      "perplexity": 22.606708858089238,
+      "delta_ppl": 0.8177680422046478,
+      "weight_bytes": 285699072,
+      "memory_mb": 285.7,
+      "memory_reduction_pct": 42.6
+    },
+    {
+      "variant": "G",
+      "description": "Mixed Variant B (blocks 2 & 11 in FP32)",
+      "perplexity": 22.240334239821067,
+      "delta_ppl": 0.4513934239364765,
+      "weight_bytes": 285914112,
+      "memory_mb": 285.91,
+      "memory_reduction_pct": 42.56
+    }
+  ],
+  "max_windows": 30,
+  "split": "validation",
+  "stride": 512,
+  "max_length": 1024,
+  "date_utc": "2026-12-26T11:49:43+00:00"
+}

@@ -1,0 +1,21 @@
+{
+  "perplexity": 32.42436240807758,
+  "nll_per_token": 3.4789100664186625,
+  "n_tokens": 287643,
+  "n_windows": 561,
+  "max_length": 1024,
+  "stride": 512,
+  "variant": "v4b",
+  "weight_bytes": 243545088,
+  "total_test_tokens": 287644,
+  "torch_version": "2.14.1+cpu",
+  "python": "3.13.5",
+  "date_utc": "2026-12-26T12:09:12+00:00",
+  "partial": false,
+  "alpha": 0.5,
+  "calibration": "WikiText-2 train split, first 2048 tokens",
+  "smooth_layers": [
+    "c_attn",
+    "c_fc"
+  ]
+}

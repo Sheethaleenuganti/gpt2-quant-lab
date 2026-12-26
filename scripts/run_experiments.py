@@ -34,12 +34,24 @@ def _v4(args=None):
     return quantize_model_smooth(model, stats, alpha=alpha)
 
 
+def _v4b(args=None):
+    from quantlens.eval.outliers import collect_activation_stats
+    from quantlens.quant.smooth import quantize_model_smooth
+    alpha = getattr(args, "alpha", 0.5) if args is not None else 0.5
+    model = load_pretrained("gpt2")
+    # Calibrate on the TRAIN split, never on the test text used for evaluation.
+    calib = load_wikitext2_tokens("train")[:, :2048]
+    stats = collect_activation_stats(model, calib, max_tokens=1024)
+    return quantize_model_smooth(model, stats, alpha=alpha, smooth_layers=("c_attn", "c_fc"))
+
+
 VARIANTS = {
     "v0": lambda a=None: load_pretrained("gpt2"),
     "v1": lambda a=None: quantize_model(load_pretrained("gpt2"), "per_tensor"),
     "v2": lambda a=None: quantize_model(load_pretrained("gpt2"), "per_channel"),
     "v3": _v3,
     "v4": _v4,
+    "v4b": _v4b,
 }
 
 
@@ -75,13 +87,15 @@ def main():
         "date_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "partial": args.max_windows is not None,
     })
-    if args.variant == "v4":
+    if args.variant in ("v4", "v4b"):
         res["alpha"] = args.alpha
         res["calibration"] = "WikiText-2 train split, first 2048 tokens"
+    if args.variant == "v4b":
+        res["smooth_layers"] = ["c_attn", "c_fc"]
 
     RESULTS.mkdir(exist_ok=True)
     suffix = "_partial" if args.max_windows is not None else ""
-    name = f"v4_alpha{args.alpha}" if args.variant == "v4" else args.variant
+    name = f"{args.variant}_alpha{args.alpha}" if args.variant in ("v4", "v4b") else args.variant
     out = RESULTS / f"{name}_ppl{suffix}.json"
     out.write_text(json.dumps(res, indent=2))
     print(json.dumps(res, indent=2))
